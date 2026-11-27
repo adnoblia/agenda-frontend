@@ -1,26 +1,95 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Estilo monocromo: blanco y negro como base, con la paleta de acento solo
+ * para estados y acciones. Los colores son tokens: cambiarlos aquí cambia toda la app.
+ *
+ * Paleta de acento:
+ *   #ffcc5c  ámbar      -> hold (reserva temporal)
+ *   #ffeead  crema      -> pending (por confirmar)
+ *   #88d8b0  menta      -> confirmed
+ *   #96ceb4  salvia     -> completed / sky
+ *   #ff6f69  coral      -> no_show / accent (hora actual, CTA)
+ */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+
+  --color-hold: #ffcc5c;
+  --color-pending: #ffeead;
+  --color-confirmed: #88d8b0;
+  --color-completed: #96ceb4;
+  --color-no-show: #ff6f69;
+  --color-cancelled: #ffffff;
+  --color-accent: #ff6f69;
+  --color-sky: #96ceb4;
+
+  --font-sans: var(--font-grotesk);
+  --font-mono: var(--font-mono-face);
+  --font-display: var(--font-grotesk);
+
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-lift: 0 14px 28px -10px rgb(0 0 0 / 0.35);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --paper: #fafafa;
+  --ink: #111111;
+  --card: #ffffff;
+  --muted: #6b6b6b;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: #0d0d0d;
+  --ink: #f5f5f5;
+  --card: #161616;
+  --muted: #9a9a9a;
+  color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --paper: #0d0d0d;
+    --ink: #f5f5f5;
+    --card: #161616;
+    --muted: #9a9a9a;
+    color-scheme: dark;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+}
+
+/* Rayado para horas fuera de horario */
+.closed-hours {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 8px,
+    color-mix(in oklab, var(--ink) 18%, transparent) 8px 10px
+  );
+}
+
+/* Franja diagonal animada para holds */
+.hold-stripes {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgb(0 0 0 / 0.1) 10px 20px);
+  background-size: 28px 28px;
+  animation: stripes 1.2s linear infinite;
+}
+
+@keyframes stripes {
+  to {
+    background-position: 28px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold-stripes {
+    animation: none;
+  }
 }
