@@ -7,7 +7,7 @@ import { formatTime } from "@/lib/time";
 
 export const EDITABLE: BookingStatus[] = ["hold", "pending", "confirmed"];
 
-const SKIN: Record<BookingStatus, string> = {
+export const SKIN: Record<BookingStatus, string> = {
   hold: "bg-hold hold-stripes",
   pending: "bg-pending",
   confirmed: "bg-confirmed",

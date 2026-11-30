@@ -14,14 +14,19 @@ import {
 } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DateTime } from "luxon";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { messageFor } from "@/lib/api/errors";
 import { bookings as bookingsApi, calendar, services as servicesApi, tenants } from "@/lib/api/endpoints";
 import type { BookingView, CalendarView } from "@/lib/api/types";
-import { dayWindow, localDateKey, minutesOfDay, toApiInstant } from "@/lib/time";
+import { dayWindow, localDateKey, minutesOfDay, monthGridWindow, toApiInstant, weekWindow } from "@/lib/time";
 import { ActionZones, ZONE_PREFIX, type BookingAction } from "./ActionZones";
 import { BookingCard, DraggableBooking } from "./BookingBlock";
+import { WeekView } from "./WeekView";
+import { MonthView } from "./MonthView";
+
+type Vista = "dia" | "semana" | "mes";
 
 /** Ventana visible del tablero (hora local de la empresa). */
 const START_HOUR = 7;
@@ -52,8 +57,15 @@ const DONE: Record<BookingAction, string> = {
 
 export function AgendaBoard({ tenantId }: { tenantId: string }) {
   const qc = useQueryClient();
-  const [dayOffset, setDayOffset] = useState(0);
+  const [vista, setVista] = useState<Vista>("dia");
+  const [offset, setOffset] = useState(0);
   const [active, setActive] = useState<BookingView | null>(null);
+
+  function cambiarVista(v: Vista) {
+    setVista(v);
+    setOffset(0);
+  }
+
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -73,14 +85,26 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
   const svcs = useQuery({ queryKey: ["services", tenantId], queryFn: () => servicesApi(tenantId) });
   const serviceName = useMemo(() => new Map((svcs.data ?? []).map((s) => [s.id, s.name])), [svcs.data]);
 
-  const day = DateTime.now().setZone(zone).startOf("day").plus({ days: dayOffset });
+  const today = DateTime.now().setZone(zone).startOf("day");
+  const day = today.plus({ days: offset });
+  const weekStart = today.plus({ weeks: offset }).startOf("week");
+  const monthStart = today.plus({ months: offset }).startOf("month");
+  const isToday = (d: DateTime) => d.hasSame(today, "day");
+
+  function irAlDia(d: DateTime) {
+    setVista("dia");
+    setOffset(Math.round(d.diff(today, "days").days));
+  }
+
   const dayKey = day.toISODate()!;
-  const calKey = ["calendar", tenantId, dayKey] as const;
+  const anchorKey =
+    vista === "dia" ? dayKey : vista === "semana" ? weekStart.toISODate()! : monthStart.toISODate()!;
+  const calKey = ["calendar", tenantId, vista, anchorKey] as const;
 
   const cal = useQuery({
     queryKey: calKey,
     queryFn: () => {
-      const w = dayWindow(day);
+      const w = vista === "dia" ? dayWindow(day) : vista === "semana" ? weekWindow(weekStart) : monthGridWindow(monthStart);
       return calendar(tenantId, w.from, w.to);
     },
     enabled: !!tenant.data,
@@ -146,10 +170,9 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
   }
 
   const resources = cal.data?.resources ?? [];
-  const dayBookings = (cal.data?.bookings ?? []).filter(
-    (b) => b.status !== "cancelled" && b.status !== "expired" && localDateKey(b.startsAt, zone) === dayKey,
-  );
-  const isToday = dayOffset === 0;
+  const resourceName = new Map(resources.map((r) => [r.id, r.name]));
+  const vigentes = (cal.data?.bookings ?? []).filter((b) => b.status !== "cancelled" && b.status !== "expired");
+  const dayBookings = vigentes.filter((b) => localDateKey(b.startsAt, zone) === dayKey);
   const nowTop =
     (DateTime.fromMillis(now).setZone(zone).hour * 60 +
       DateTime.fromMillis(now).setZone(zone).minute -
@@ -167,24 +190,44 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
     >
       <div className="flex h-[100dvh] min-w-0 flex-col md:h-screen">
         <header className="flex flex-wrap items-center gap-3 border-b border-ink bg-card px-4 py-3">
-          <Button onClick={() => setDayOffset((d) => d - 1)} aria-label="Día anterior">
+          <Button onClick={() => setOffset((o) => o - 1)} aria-label="Anterior">
             ←
           </Button>
-          <Button onClick={() => setDayOffset(0)} tone={isToday ? "accent" : "paper"}>
+          <Button onClick={() => setOffset(0)} tone={offset === 0 ? "accent" : "paper"}>
             Hoy
           </Button>
-          <Button onClick={() => setDayOffset((d) => d + 1)} aria-label="Día siguiente">
+          <Button onClick={() => setOffset((o) => o + 1)} aria-label="Siguiente">
             →
           </Button>
           <h1 className="ml-2 text-2xl font-bold uppercase tracking-tight">
-            {day.setLocale("es").toFormat("cccc d LLLL")}
+            {vista === "dia" && day.setLocale("es").toFormat("cccc d LLLL")}
+            {vista === "semana" &&
+              `${weekStart.toFormat("d LLL")} – ${weekStart.plus({ days: 6 }).setLocale("es").toFormat("d LLL")}`}
+            {vista === "mes" && monthStart.setLocale("es").toFormat("LLLL yyyy")}
           </h1>
+
+          <div className="ml-2 flex border border-ink">
+            {(["dia", "semana", "mes"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => cambiarVista(v)}
+                className={[
+                  "px-3 py-1 font-mono text-xs font-bold uppercase",
+                  v === vista ? "bg-accent" : "bg-paper",
+                ].join(" ")}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+
           <span className="ml-auto font-mono text-xs uppercase text-muted">
-            {dayBookings.length} citas · grilla {granularity} min · {zone}
+            {vista === "dia" ? `${dayBookings.length} citas · grilla ${granularity} min · ` : ""}
+            {zone}
           </span>
         </header>
 
-        <ActionZones booking={active} now={now} />
+        {vista === "dia" && <ActionZones booking={active} now={now} />}
 
         {cal.isLoading && <p className="p-8 font-mono font-bold uppercase">Cargando la agenda…</p>}
         {cal.isError && <p className="p-8 font-bold">No pudimos traer la agenda. Probá recargar.</p>}
@@ -195,10 +238,39 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
             <p className="mt-2 text-lg">
               Creá un profesional, sala o cancha para empezar a recibir reservas.
             </p>
+            <Link href={`/t/${tenantId}/equipo`}>
+              <Button tone="confirmed" className="mt-4">
+                Ir a Equipo →
+              </Button>
+            </Link>
           </div>
         )}
 
-        {cal.data && resources.length > 0 && (
+        {cal.data && resources.length > 0 && vista === "semana" && (
+          <WeekView
+            weekStart={weekStart}
+            bookings={vigentes}
+            zone={zone}
+            serviceName={serviceName}
+            resourceName={resourceName}
+            multiResource={resources.length > 1}
+            isToday={isToday}
+            onElegirDia={irAlDia}
+          />
+        )}
+
+        {cal.data && resources.length > 0 && vista === "mes" && (
+          <MonthView
+            monthStart={monthStart}
+            bookings={vigentes}
+            zone={zone}
+            serviceName={serviceName}
+            isToday={isToday}
+            onElegirDia={irAlDia}
+          />
+        )}
+
+        {cal.data && resources.length > 0 && vista === "dia" && (
           <div className="flex-1 overflow-auto">
             <div
               className="grid min-w-max"
@@ -240,7 +312,7 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
                       backgroundImage: `repeating-linear-gradient(to bottom, color-mix(in oklab, var(--ink) 22%, transparent) 0 1px, transparent 1px ${HOUR_PX}px)`,
                     }}
                   >
-                    {isToday && nowTop >= 0 && nowTop <= GRID_PX && (
+                    {isToday(day) && nowTop >= 0 && nowTop <= GRID_PX && (
                       <div
                         className="pointer-events-none absolute inset-x-0 z-20 h-[3px] bg-accent"
                         style={{ top: nowTop }}

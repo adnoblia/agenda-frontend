@@ -42,22 +42,14 @@
   color-scheme: light;
 }
 
+/* El tema por defecto es claro (ver lib/theme.ts): no seguimos la preferencia del sistema,
+   solo cambiamos cuando el botón de ThemeToggle escribe data-theme="dark" explícitamente. */
 :root[data-theme="dark"] {
   --paper: #0d0d0d;
   --ink: #f5f5f5;
   --card: #161616;
   --muted: #9a9a9a;
   color-scheme: dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #0d0d0d;
-    --ink: #f5f5f5;
-    --card: #161616;
-    --muted: #9a9a9a;
-    color-scheme: dark;
-  }
 }
 
 body {

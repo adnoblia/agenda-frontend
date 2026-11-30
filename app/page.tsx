@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Marca } from "@/components/ui/marca";
 
 export default function Home() {
   return (
     <main className="flex flex-1 flex-col justify-between gap-12 px-6 py-10 md:px-12">
       <header className="flex items-center justify-between font-mono text-sm font-bold uppercase">
-        <span className="border border-ink bg-card px-2 py-1 shadow-card">Agenda ®</span>
+        <Marca />
         <Link href="/entrar" className="underline decoration-[3px] underline-offset-4">
           Entrar
         </Link>

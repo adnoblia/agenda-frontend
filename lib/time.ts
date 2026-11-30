@@ -15,6 +15,26 @@ export function dayWindow(day: DateTime) {
   };
 }
 
+/** Ventana [from, to) de la semana (lunes a lunes) que contiene a `anchor`. */
+export function weekWindow(anchor: DateTime) {
+  const from = anchor.startOf("week");
+  return {
+    from: from.toISO({ suppressMilliseconds: true })!,
+    to: from.plus({ weeks: 1 }).toISO({ suppressMilliseconds: true })!,
+  };
+}
+
+/** Ventana [from, to) de la grilla del mes: incluye los días de la semana previa/siguiente
+ *  que completan las filas, para que el calendario mensual no tenga huecos. */
+export function monthGridWindow(anchor: DateTime) {
+  const from = anchor.startOf("month").startOf("week");
+  const to = anchor.endOf("month").startOf("week").plus({ weeks: 1 });
+  return {
+    from: from.toISO({ suppressMilliseconds: true })!,
+    to: to.toISO({ suppressMilliseconds: true })!,
+  };
+}
+
 /** ISO con offset que el back acepta en startsAt. */
 export function toApiInstant(dt: DateTime): string {
   return dt.toISO({ suppressMilliseconds: true })!;
@@ -36,4 +56,12 @@ export function localDateKey(iso: string, zone: string): string {
 
 export function duration(startIso: string, endIso: string): number {
   return DateTime.fromISO(endIso).diff(DateTime.fromISO(startIso), "minutes").minutes;
+}
+
+/** Duración legible: 45 -> "45 min"; 60 -> "1 h"; 90 -> "1 h 30 min". */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const horas = Math.floor(minutes / 60);
+  const resto = minutes % 60;
+  return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`;
 }
