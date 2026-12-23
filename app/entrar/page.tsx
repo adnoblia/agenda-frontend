@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Marca } from "@/components/ui/marca";
 import { messageFor } from "@/lib/api/errors";
 import { useSession } from "@/lib/session";
 
@@ -44,18 +46,21 @@ function EntrarForm() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
+    <main className="flex flex-1 items-start justify-center p-4 md:items-center md:p-6">
       <div className="grid w-full max-w-4xl grid-cols-1 border border-ink bg-card shadow-lift md:grid-cols-2">
-        <div className="flex flex-col justify-between gap-8 border-b border-ink bg-accent p-8 md:border-b-0 md:border-r">
-          <Link href="/" className="font-mono text-sm font-bold uppercase underline">
-            ← inicio
-          </Link>
-          <p className="text-[clamp(3rem,8vw,6rem)] leading-[0.85] font-bold tracking-[-0.04em] uppercase">
+        <div className="@container flex flex-col justify-between gap-6 border-b border-ink bg-accent p-5 md:gap-8 md:border-b-0 md:p-8 md:border-r">
+          <div className="flex items-center justify-between">
+            <Marca />
+            <Link href="/" className="font-mono text-sm font-bold uppercase underline">
+              ← inicio
+            </Link>
+          </div>
+          <p className="text-[clamp(2rem,14cqi,6rem)] leading-[0.85] break-words font-bold tracking-[-0.04em] uppercase">
             {mode === "entrar" ? "Hola de nuevo" : "Arranquemos"}
           </p>
         </div>
 
-        <form onSubmit={onSubmit} className="flex flex-col gap-6 p-8">
+        <form onSubmit={onSubmit} className="flex flex-col gap-5 p-5 md:gap-6 md:p-8">
           <div className="flex gap-2">
             {(["entrar", "crear"] as const).map((m) => (
               <button
@@ -88,22 +93,5 @@ function EntrarForm() {
         </form>
       </div>
     </main>
-  );
-}
-
-function Field({
-  label,
-  name,
-  ...input
-}: { label: string; name: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="font-mono text-xs font-bold uppercase">{label}</span>
-      <input
-        name={name}
-        className="border border-ink bg-paper px-3 py-2 text-lg outline-none focus:bg-hold"
-        {...input}
-      />
-    </label>
   );
 }

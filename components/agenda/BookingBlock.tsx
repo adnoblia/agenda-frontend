@@ -7,7 +7,7 @@ import { formatTime } from "@/lib/time";
 
 export const EDITABLE: BookingStatus[] = ["hold", "pending", "confirmed"];
 
-const SKIN: Record<BookingStatus, string> = {
+export const SKIN: Record<BookingStatus, string> = {
   hold: "bg-hold hold-stripes",
   pending: "bg-pending",
   confirmed: "bg-confirmed",
@@ -50,11 +50,15 @@ export function BookingCard({ booking, serviceName, zone, style, lifted, placeho
 interface DraggableProps extends Omit<CardProps, "lifted" | "placeholder" | "style"> {
   top: number;
   height: number;
+  /** Solo quien gestiona la agenda puede moverla o cambiar su estado arrastrando. */
+  movable: boolean;
+  /** Tocar la cita (sin arrastrar) abre su detalle. */
+  onOpen: () => void;
 }
 
-/** Cita que se puede arrastrar para moverla en el tiempo. */
-export function DraggableBooking({ top, height, ...rest }: DraggableProps) {
-  const editable = EDITABLE.includes(rest.booking.status);
+/** Cita que se puede arrastrar para moverla en el tiempo (si quien mira puede) y tocar para ver el detalle. */
+export function DraggableBooking({ top, height, movable, onOpen, ...rest }: DraggableProps) {
+  const editable = movable && EDITABLE.includes(rest.booking.status);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: rest.booking.id,
     disabled: !editable,
@@ -63,9 +67,18 @@ export function DraggableBooking({ top, height, ...rest }: DraggableProps) {
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      className={editable ? "cursor-grab" : "cursor-default"}
+      {...(editable ? listeners : {})}
+      {...(editable ? attributes : {})}
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className={`${editable ? "cursor-grab touch-manipulation" : "cursor-pointer"} outline-none focus-visible:ring-2 focus-visible:ring-accent`}
     >
       <BookingCard {...rest} placeholder={isDragging} style={{ top, height: Math.max(height - 4, 28) }} />
     </div>

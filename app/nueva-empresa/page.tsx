@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Marca } from "@/components/ui/marca";
 import { messageFor } from "@/lib/api/errors";
 import { api } from "@/lib/api/client";
 import { useSession } from "@/lib/session";
@@ -41,8 +43,14 @@ export default function NuevaEmpresa() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <form onSubmit={onSubmit} className="w-full max-w-2xl space-y-8">
+    <main className="flex flex-1 flex-col gap-8 p-6">
+      <div className="flex items-center justify-between">
+        <Marca />
+        <Link href="/t" className="font-mono text-sm font-bold uppercase underline decoration-[3px] underline-offset-4">
+          ← inicio
+        </Link>
+      </div>
+      <form onSubmit={onSubmit} className="mx-auto w-full max-w-2xl flex-1 space-y-8 self-center">
         <p className="font-mono text-sm font-bold uppercase">Paso 1 de 1</p>
         <label className="block">
           <span className="text-[clamp(2.5rem,7vw,5rem)] leading-[0.95] font-bold uppercase tracking-tight">
@@ -54,11 +62,18 @@ export default function NuevaEmpresa() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Clínica Sol"
-            className="mt-6 w-full border-b-2 border-ink bg-transparent py-2 text-4xl font-bold outline-none placeholder:text-muted focus:bg-hold"
+            className="mt-6 w-full border-b-2 border-ink bg-transparent py-2 text-2xl font-bold md:text-4xl outline-none placeholder:text-muted focus:bg-hold"
           />
         </label>
         <p className="font-mono text-sm">
-          Tu página pública: <span className="bg-hold px-1 font-bold">/{slug || "tu-negocio"}</span>
+          Tu página pública:{" "}
+          {slug.length >= 2 ? (
+            <Link href={`/${slug}`} target="_blank" className="bg-hold px-1 font-bold underline">
+              /{slug}
+            </Link>
+          ) : (
+            <span className="bg-hold px-1 font-bold">/tu-negocio</span>
+          )}
           <br />
           Zona horaria detectada: <span className="font-bold">{timezone}</span>
         </p>
