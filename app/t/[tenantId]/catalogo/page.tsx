@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { messageFor } from "@/lib/api/errors";
 import { createService, services as listServices, tenants, updateService, type ServiceInput } from "@/lib/api/endpoints";
-import type { ServiceView } from "@/lib/api/types";
+import type { ServiceView, TenantSettings } from "@/lib/api/types";
 import { formatPrice } from "@/lib/money";
 import { formatDuration } from "@/lib/time";
 
@@ -19,7 +20,9 @@ export default function CatalogoPage() {
 
   const tenant = useQuery({ queryKey: ["tenant", tenantId], queryFn: () => tenants.get(tenantId) });
   const svcs = useQuery({ queryKey: ["services", tenantId], queryFn: () => listServices(tenantId) });
+  const ajustes = useQuery({ queryKey: ["settings", tenantId], queryFn: () => tenants.settings(tenantId) });
   const moneda = tenant.data?.currency ?? "ARS";
+  const categorias = Array.from(new Set((svcs.data ?? []).map((s) => s.category).filter((c): c is string => !!c))).sort();
 
   const [editando, setEditando] = useState<ServiceView | "nuevo" | null>(null);
 
@@ -46,9 +49,9 @@ export default function CatalogoPage() {
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-4xl font-bold uppercase tracking-tight">Servicios</h1>
+        <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Servicios</h1>
         {editando === null && (
           <Button tone="confirmed" onClick={() => setEditando("nuevo")}>
             + Nuevo
@@ -60,6 +63,9 @@ export default function CatalogoPage() {
         <ServicioForm
           servicio={editando === "nuevo" ? undefined : editando}
           moneda={moneda}
+          tenantId={tenantId}
+          categorias={categorias}
+          faltantesCobro={ajustes.data ? faltantesDeCobro(ajustes.data) : []}
           busy={crear.isPending || actualizar.isPending}
           onCancel={() => setEditando(null)}
           onSubmit={(input) =>
@@ -92,7 +98,7 @@ export default function CatalogoPage() {
                 <p className="font-mono text-xs font-bold uppercase text-muted">
                   {s.category && `${s.category} · `}
                   {formatDuration(s.durationMinutes)} · {formatPrice(s.priceCents, s.currency, tenant.data?.locale ?? "es-AR")}
-                  {s.requiresPayment && " · requiere pago"}
+                  {s.requiresPayment && " · pide pago previo"}
                   {!s.active && " · pausado"}
                 </p>
               </div>
@@ -116,19 +122,37 @@ export default function CatalogoPage() {
   );
 }
 
+/** Qué datos de cobro faltan para que un servicio pueda pedir pago previo. Vacío: está todo. */
+function faltantesDeCobro(a: TenantSettings): string[] {
+  const faltan: string[] = [];
+  if (!a.paymentHolder) faltan.push("titular");
+  if (!a.paymentAccount) faltan.push("cuenta");
+  if (!a.paymentAlias) faltan.push("alias");
+  if (!a.whatsappPhone) faltan.push("WhatsApp del negocio");
+  return faltan;
+}
+
 function ServicioForm({
   servicio,
   moneda,
+  tenantId,
+  categorias,
+  faltantesCobro,
   busy,
   onSubmit,
   onCancel,
 }: {
   servicio?: ServiceView;
   moneda: string;
+  tenantId: string;
+  categorias: string[];
+  faltantesCobro: string[];
   busy: boolean;
   onSubmit: (input: ServiceInput) => void;
   onCancel: () => void;
 }) {
+  const [pidePago, setPidePago] = useState(servicio?.requiresPayment ?? false);
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -142,7 +166,7 @@ function ServicioForm({
       category: categoria === "" ? null : categoria,
       bufferBeforeMinutes: Number(f.get("bufferBeforeMinutes") ?? 0),
       bufferAfterMinutes: Number(f.get("bufferAfterMinutes") ?? 0),
-      requiresPayment: f.get("requiresPayment") === "on",
+      requiresPayment: pidePago,
     });
   }
 
@@ -155,7 +179,14 @@ function ServicioForm({
         defaultValue={servicio?.category ?? ""}
         maxLength={60}
         placeholder="Ej: Cabello, Barba, Color…"
+        list="categorias-del-negocio"
+        autoComplete="off"
       />
+      <datalist id="categorias-del-negocio">
+        {categorias.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
       <div className="grid grid-cols-2 gap-4">
         <Field
           name="durationMinutes"
@@ -193,11 +224,22 @@ function ServicioForm({
           defaultValue={servicio?.bufferAfterMinutes ?? 0}
         />
       </div>
-      <label className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
-        <input type="checkbox" name="requiresPayment" defaultChecked={servicio?.requiresPayment} />
-        Requiere pago por adelantado
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={pidePago} onChange={(e) => setPidePago(e.target.checked)} className="mt-1" />
+        <span>
+          <strong>Pide pago previo por transferencia.</strong> La reserva queda pendiente: el cliente recibe la cuenta y
+          el alias, y se confirma cuando llega el comprobante.
+        </span>
       </label>
-      <div className="flex gap-3">
+      {pidePago && faltantesCobro.length > 0 && (
+        <p className="border border-ink bg-hold p-3 text-sm">
+          Antes de guardar, completá en Ajustes: {faltantesCobro.join(", ")}.{" "}
+          <Link href={`/t/${tenantId}/ajustes`} className="font-bold underline">
+            Ir a Ajustes →
+          </Link>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
           {busy ? "Guardando…" : servicio ? "Guardar cambios" : "Crear servicio"}
         </Button>

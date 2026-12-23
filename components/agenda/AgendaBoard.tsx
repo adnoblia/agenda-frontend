@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useSensor,
   useSensors,
@@ -21,8 +22,11 @@ import { messageFor } from "@/lib/api/errors";
 import { bookings as bookingsApi, calendar, services as servicesApi, tenants } from "@/lib/api/endpoints";
 import type { BookingView, CalendarView } from "@/lib/api/types";
 import { dayWindow, localDateKey, minutesOfDay, monthGridWindow, toApiInstant, weekWindow } from "@/lib/time";
+import { tiene } from "@/lib/permissions";
+import { useSession } from "@/lib/session";
 import { ActionZones, ZONE_PREFIX, type BookingAction } from "./ActionZones";
 import { BookingCard, DraggableBooking } from "./BookingBlock";
+import { BookingDetail } from "./BookingDetail";
 import { WeekView } from "./WeekView";
 import { MonthView } from "./MonthView";
 
@@ -60,6 +64,9 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
   const [vista, setVista] = useState<Vista>("dia");
   const [offset, setOffset] = useState(0);
   const [active, setActive] = useState<BookingView | null>(null);
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+  const { state } = useSession();
+  const membresia = state.status === "in" ? state.memberships.find((m) => m.tenantId === tenantId && m.status === "active") : undefined;
 
   function cambiarVista(v: Vista) {
     setVista(v);
@@ -144,7 +151,14 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
     onSettled: () => qc.invalidateQueries({ queryKey: ["calendar", tenantId] }),
   });
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // En táctil hay que mantener apretado para arrastrar: así deslizar sigue haciendo scroll.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
+
+  // Quien gestiona la agenda mueve y cambia estados arrastrando. Quien solo ve su agenda, no.
+  const puedeGestionar = tiene(membresia, ["bookings.manage.any", "bookings.manage.own"]);
 
   function onDragStart(e: DragStartEvent) {
     setActive(cal.data?.bookings.find((b) => b.id === e.active.id) ?? null);
@@ -171,6 +185,13 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
 
   const resources = cal.data?.resources ?? [];
   const resourceName = new Map(resources.map((r) => [r.id, r.name]));
+  // Confirmar: el dueño confirma cualquiera; un empleado con "puede confirmar" solo lo de su propia agenda.
+  const misRecursos = new Set(resources.filter((r) => membresia && r.membershipId === membresia.id).map((r) => r.id));
+  const puedeConfirmar = (b: BookingView) =>
+    b.status === "pending" &&
+    (tiene(membresia, ["bookings.manage.any"]) ||
+      (tiene(membresia, ["bookings.confirm.own"]) && misRecursos.has(b.resourceId)));
+  const detalle = cal.data?.bookings.find((b) => b.id === detalleId) ?? null;
   const vigentes = (cal.data?.bookings ?? []).filter((b) => b.status !== "cancelled" && b.status !== "expired");
   const dayBookings = vigentes.filter((b) => localDateKey(b.startsAt, zone) === dayKey);
   const nowTop =
@@ -188,8 +209,8 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
       onDragEnd={onDragEnd}
       onDragCancel={() => setActive(null)}
     >
-      <div className="flex h-[100dvh] min-w-0 flex-col md:h-screen">
-        <header className="flex flex-wrap items-center gap-3 border-b border-ink bg-card px-4 py-3">
+      <div className="flex h-[calc(100dvh-var(--panel-bottom))] min-w-0 flex-col md:h-screen">
+        <header className="flex flex-wrap items-center gap-2 border-b border-ink bg-card px-3 py-2 md:gap-3 md:px-4 md:py-3">
           <Button onClick={() => setOffset((o) => o - 1)} aria-label="Anterior">
             ←
           </Button>
@@ -199,14 +220,14 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
           <Button onClick={() => setOffset((o) => o + 1)} aria-label="Siguiente">
             →
           </Button>
-          <h1 className="ml-2 text-2xl font-bold uppercase tracking-tight">
+          <h1 className="order-last w-full text-lg font-bold uppercase tracking-tight md:order-none md:ml-2 md:w-auto md:text-2xl">
             {vista === "dia" && day.setLocale("es").toFormat("cccc d LLLL")}
             {vista === "semana" &&
               `${weekStart.toFormat("d LLL")} – ${weekStart.plus({ days: 6 }).setLocale("es").toFormat("d LLL")}`}
             {vista === "mes" && monthStart.setLocale("es").toFormat("LLLL yyyy")}
           </h1>
 
-          <div className="ml-2 flex border border-ink">
+          <div className="ml-auto flex border border-ink md:ml-2">
             {(["dia", "semana", "mes"] as const).map((v) => (
               <button
                 key={v}
@@ -221,7 +242,7 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
             ))}
           </div>
 
-          <span className="ml-auto font-mono text-xs uppercase text-muted">
+          <span className="ml-auto hidden font-mono text-xs uppercase text-muted md:inline">
             {vista === "dia" ? `${dayBookings.length} citas · grilla ${granularity} min · ` : ""}
             {zone}
           </span>
@@ -229,11 +250,11 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
 
         {vista === "dia" && <ActionZones booking={active} now={now} />}
 
-        {cal.isLoading && <p className="p-8 font-mono font-bold uppercase">Cargando la agenda…</p>}
-        {cal.isError && <p className="p-8 font-bold">No pudimos traer la agenda. Probá recargar.</p>}
+        {cal.isLoading && <p className="p-4 md:p-8 font-mono font-bold uppercase">Cargando la agenda…</p>}
+        {cal.isError && <p className="p-4 md:p-8 font-bold">No pudimos traer la agenda. Probá recargar.</p>}
 
         {cal.data && resources.length === 0 && (
-          <div className="m-8 border border-ink bg-hold p-6 shadow-lift">
+          <div className="m-4 md:m-8 border border-ink bg-hold p-6 shadow-lift">
             <p className="text-3xl font-bold uppercase">Sin recursos todavía</p>
             <p className="mt-2 text-lg">
               Creá un profesional, sala o cancha para empezar a recibir reservas.
@@ -275,7 +296,7 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
             <div
               className="grid min-w-max"
               style={{
-                gridTemplateColumns: `${GUTTER_PX}px repeat(${resources.length}, minmax(190px, 1fr))`,
+                gridTemplateColumns: `${GUTTER_PX}px repeat(${resources.length}, minmax(160px, 1fr))`,
               }}
             >
               {/* Encabezados de columnas */}
@@ -331,6 +352,8 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
                           zone={zone}
                           top={top}
                           height={height}
+                          movable={puedeGestionar}
+                          onOpen={() => setDetalleId(b.id)}
                         />
                       );
                     })}
@@ -341,6 +364,21 @@ export function AgendaBoard({ tenantId }: { tenantId: string }) {
           </div>
         )}
       </div>
+
+      {detalle && (
+        <BookingDetail
+          booking={detalle}
+          serviceName={serviceName.get(detalle.serviceId) ?? "Servicio"}
+          resourceName={resourceName.get(detalle.resourceId)}
+          zone={zone}
+          now={now}
+          canManage={puedeGestionar}
+          canConfirm={puedeConfirmar(detalle)}
+          busy={act.isPending}
+          onAction={(action) => act.mutate({ action, booking: detalle }, { onSuccess: () => setDetalleId(null) })}
+          onClose={() => setDetalleId(null)}
+        />
+      )}
 
       <DragOverlay dropAnimation={null}>
         {active && (

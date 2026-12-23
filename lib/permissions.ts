@@ -1,25 +1,16 @@
-import type { Permission } from "./api/types";
+import type { MyMembership, Permission, RolePermission } from "./api/types";
+
+/** Textos de los dos permisos que un puesto puede tener además de ver su propia agenda. */
+export const ROLE_PERMISSION_LABELS: Record<RolePermission, string> = {
+  "bookings.read.own": "Ver su agenda",
+  "bookings.confirm.own": "Puede confirmar sus reservas",
+};
 
 /**
- * Los 16 permisos del sistema (agenda-backend/src/roles/permissions.ts). El back no
- * tiene un endpoint que los liste, así que viven acá a mano. Si el back agrega uno
- * nuevo, hay que agregarlo también aquí.
+ * ¿Tiene la membresía alguno de estos permisos? Un dueño tiene todos. Se usa para
+ * decidir qué secciones del panel muestra cada persona; el back vuelve a verificar cada acción.
  */
-export const PERMISSIONS: { key: Permission; label: string }[] = [
-  { key: "tenant.settings.manage", label: "Editar ajustes del negocio" },
-  { key: "tenant.account.manage", label: "Suspender, reactivar o eliminar el negocio" },
-  { key: "staff.manage", label: "Gestionar el equipo" },
-  { key: "roles.manage", label: "Gestionar roles y permisos" },
-  { key: "resources.manage", label: "Gestionar profesionales, salas y canchas" },
-  { key: "services.manage", label: "Gestionar servicios" },
-  { key: "schedules.manage.any", label: "Editar el horario de cualquiera" },
-  { key: "schedules.manage.own", label: "Editar su propio horario" },
-  { key: "bookings.read.any", label: "Ver todas las reservas" },
-  { key: "bookings.read.own", label: "Ver sus propias reservas" },
-  { key: "bookings.manage.any", label: "Gestionar todas las reservas" },
-  { key: "bookings.manage.own", label: "Gestionar sus propias reservas" },
-  { key: "customers.read", label: "Ver clientes" },
-  { key: "customers.manage", label: "Gestionar clientes" },
-  { key: "reports.read", label: "Ver métricas" },
-  { key: "payments.manage", label: "Gestionar pagos (todavía sin uso)" },
-];
+export function tiene(membership: Pick<MyMembership, "permissions"> | undefined, any: Permission[]): boolean {
+  if (!membership) return false;
+  return any.some((p) => membership.permissions.includes(p));
+}

@@ -11,6 +11,7 @@ import { messageFor } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/money";
 import { formatDuration } from "@/lib/time";
 import { Marca } from "@/components/ui/marca";
+import type { PublicCatalog } from "@/lib/api/types";
 import { Reserva } from "./reserva";
 
 /** Fotos de muestra: sin storage de imágenes en el back, son bloques de color a la espera de fotos reales. */
@@ -60,8 +61,10 @@ export function Catalogo() {
     (s) => (needle ? s.name.toLowerCase().includes(needle) : categoria === "Todos" || s.category === categoria),
   );
 
+  const grupos = agrupar(visibles);
+
   return (
-    <main className="mx-auto flex h-screen w-full max-w-2xl flex-col gap-6 p-8">
+    <main className="mx-auto flex h-screen w-full max-w-2xl flex-col gap-6 p-4 md:p-8">
       <header className="flex shrink-0 items-center justify-between font-mono text-xs font-bold uppercase">
         <Marca />
         <div className="flex items-center gap-3">
@@ -154,25 +157,35 @@ export function Catalogo() {
             {visibles.length === 0 ? (
               <p className="font-mono text-sm text-muted">Sin resultados para esa búsqueda.</p>
             ) : (
-              <ul className="flex flex-col gap-3 overflow-y-auto pb-2">
-                {visibles.map((servicio) => (
-                  <li
-                    key={servicio.id}
-                    className="flex min-h-[60px] shrink-0 flex-wrap items-center justify-between gap-4 border border-ink bg-card p-4 shadow-card"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xl font-bold uppercase tracking-tight">{servicio.name}</p>
-                      <p className="font-mono text-xs font-bold uppercase text-muted">
-                        {formatDuration(servicio.durationMinutes)} ·{" "}
-                        {formatPrice(servicio.priceCents, servicio.currency, tenant.locale)}
-                      </p>
-                    </div>
-                    <Button tone="confirmed" onClick={() => setServicioId(servicio.id)}>
-                      Reservar
-                    </Button>
-                  </li>
+              <div className="flex flex-col gap-6 overflow-y-auto pb-2">
+                {grupos.map(([nombre, lista]) => (
+                  <section key={nombre} className="flex flex-col gap-3">
+                    {grupos.length > 1 && (
+                      <h2 className="font-mono text-xs font-bold uppercase text-muted">{nombre}</h2>
+                    )}
+                    <ul className="flex flex-col gap-3">
+                      {lista.map((servicio) => (
+                        <li
+                          key={servicio.id}
+                          className="flex min-h-[60px] shrink-0 flex-wrap items-center justify-between gap-4 border border-ink bg-card p-4 shadow-card"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xl font-bold uppercase tracking-tight">{servicio.name}</p>
+                            <p className="font-mono text-xs font-bold uppercase text-muted">
+                              {formatDuration(servicio.durationMinutes)} ·{" "}
+                              {formatPrice(servicio.priceCents, servicio.currency, tenant.locale)}
+                              {servicio.requiresPayment && " · pago por transferencia"}
+                            </p>
+                          </div>
+                          <Button tone="confirmed" onClick={() => setServicioId(servicio.id)}>
+                            Reservar
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
           </>
         )}
@@ -199,7 +212,7 @@ function Cargando() {
 /** El slug no es de ningún negocio activo: lo más probable es un error de tipeo. */
 function NoExiste({ slug }: { slug: string }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-4 md:p-8">
       <div className="border border-ink bg-accent p-6 shadow-lift">
         <p className="text-[clamp(2rem,8vw,3.5rem)] leading-[0.85] font-bold tracking-[-0.04em] uppercase">
           Este negocio no existe
@@ -222,7 +235,7 @@ function NoExiste({ slug }: { slug: string }) {
 /** Cualquier otra falla: el back caído, sin internet, o 429 por ir muy rápido. */
 function Problema({ mensaje, onReintentar }: { mensaje: string; onReintentar: () => void }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-4 md:p-8">
       <div className="border border-ink bg-card p-6 shadow-lift">
         <p className="text-3xl font-bold uppercase">No pudimos cargar el catálogo</p>
         <p className="mt-2 text-lg">{mensaje}</p>
@@ -232,4 +245,16 @@ function Problema({ mensaje, onReintentar }: { mensaje: string; onReintentar: ()
       </div>
     </main>
   );
+}
+
+type ServicioPublico = PublicCatalog["services"][number];
+
+/** Servicios por categoría, en el orden en que aparece cada una. Los que no tienen categoría van a "Otros". */
+function agrupar(lista: ServicioPublico[]): [string, ServicioPublico[]][] {
+  const mapa = new Map<string, ServicioPublico[]>();
+  for (const s of lista) {
+    const clave = s.category ?? "Otros";
+    mapa.set(clave, [...(mapa.get(clave) ?? []), s]);
+  }
+  return Array.from(mapa.entries());
 }

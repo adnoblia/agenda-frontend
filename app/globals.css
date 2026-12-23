@@ -52,6 +52,26 @@
   color-scheme: dark;
 }
 
+:root {
+  /* Navegación flotante del panel en móvil (ver app/t/[tenantId]/layout.tsx):
+     --panel-bottom es el espacio que el contenido deja libre debajo (barra + márgenes). */
+  --panel-nav: 4rem;
+  --panel-bottom: calc(var(--panel-nav) + 1.5rem + env(safe-area-inset-bottom));
+}
+
+/* El botón flotante del tema no debe tapar contenido en móvil: en el panel sube por encima
+   de la navegación inferior; en el resto de páginas se deja aire al final. */
+@media (max-width: 47.99rem) {
+  body:has(.panel) .theme-toggle {
+    /* Encima del botón de compartir, que flota justo sobre la navegación. */
+    bottom: calc(var(--panel-bottom) + 3.75rem);
+    right: 0.75rem;
+  }
+  body:not(:has(.panel)) {
+    padding-bottom: 4.5rem;
+  }
+}
+
 body {
   background-color: var(--paper);
   color: var(--ink);

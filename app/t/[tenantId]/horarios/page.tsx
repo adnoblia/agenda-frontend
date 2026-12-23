@@ -22,8 +22,8 @@ export default function HorariosPage() {
   const [tab, setTab] = useState<Tab>("semana");
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-4xl font-bold uppercase tracking-tight">Horarios</h1>
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-8">
+      <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Horarios</h1>
 
       <div className="flex gap-2">
         {TABS.map((t) => (
@@ -157,7 +157,7 @@ function SemanaEditor({ tenantId, resourceId }: { tenantId: string; resourceId: 
         </div>
       ))}
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="button" tone="paper" onClick={agregar}>
           + Agregar bloque
         </Button>
@@ -315,7 +315,7 @@ function ExcepcionForm({
       <Field name="startsAt" label="Desde" type="datetime-local" required />
       <Field name="endsAt" label="Hasta" type="datetime-local" required />
       <Field name="reason" label="Motivo (opcional)" maxLength={200} />
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
           {busy ? "Creando…" : "Crear excepción"}
         </Button>
@@ -440,7 +440,7 @@ function SedeForm({
         required
         placeholder="America/Argentina/Buenos_Aires"
       />
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
           {busy ? "Guardando…" : sede ? "Guardar cambios" : "Crear sede"}
         </Button>

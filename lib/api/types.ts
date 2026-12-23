@@ -20,6 +20,8 @@ export interface MyMembership {
   tenantStatus: string;
   jobTitle: string | null;
   status: MembershipStatus;
+  /** Permisos de su puesto. El dueño tiene todos; un puesto solo tiene los dos de la agenda propia. */
+  permissions: Permission[];
 }
 
 export interface SessionTokens {
@@ -34,6 +36,8 @@ export interface SessionResult extends SessionTokens {
 export interface MeResult {
   user: PublicUser;
   memberships: MyMembership[];
+  /** Solo true para quien administra la plataforma: ve únicamente la sección de administración. */
+  isPlatformAdmin: boolean;
 }
 
 export interface Tenant {
@@ -55,6 +59,13 @@ export interface TenantSettings {
   autoConfirm: boolean;
   holdMinutes: number;
   slotGranularityMinutes: number;
+  /** Si false, la reserva se puede hacer sin WhatsApp (salvo que el servicio pida pago). */
+  requireCustomerPhone: boolean;
+  paymentHolder: string | null;
+  paymentAccount: string | null;
+  paymentAlias: string | null;
+  /** WhatsApp del negocio en E.164: a ese número el cliente envía el comprobante. */
+  whatsappPhone: string | null;
 }
 
 export interface CalendarResource {
@@ -82,6 +93,8 @@ export interface BookingView {
   rescheduledFromId: string | null;
   cancelReason: string | null;
   lateCancellation: boolean;
+  /** WhatsApp del cliente. Solo viene a quien gestiona o confirma la reserva. */
+  customerPhone?: string | null;
 }
 
 export interface CalendarView {
@@ -103,10 +116,9 @@ export interface ServiceView {
   requiresPayment: boolean;
 }
 
-/** roles/permissions.ts: los 16 permisos del sistema. No hay endpoint que los liste. */
+/** roles/permissions.ts: los permisos del sistema. No hay endpoint que los liste. */
 export type Permission =
   | "tenant.settings.manage"
-  | "tenant.account.manage"
   | "staff.manage"
   | "roles.manage"
   | "resources.manage"
@@ -117,10 +129,14 @@ export type Permission =
   | "bookings.read.own"
   | "bookings.manage.any"
   | "bookings.manage.own"
+  | "bookings.confirm.own"
   | "customers.read"
   | "customers.manage"
   | "reports.read"
   | "payments.manage";
+
+/** Lo único que un puesto creado por el dueño puede tener además de ver su agenda. */
+export type RolePermission = "bookings.read.own" | "bookings.confirm.own";
 
 /** staff/staff.service.ts: MemberView. */
 export interface MemberView {
@@ -132,13 +148,18 @@ export interface MemberView {
   roleName: string;
   jobTitle: string | null;
   status: MembershipStatus;
+  /** Sede de la agenda de la persona; null si no tiene sede. */
+  locationId: string | null;
+  /** Servicios que hace por su puesto. */
+  serviceIds: string[];
 }
 
-/** roles/roles.service.ts: RoleView. `system: true` es el rol Owner: no se edita ni se borra. */
+/** roles/roles.service.ts: RoleView. `system: true` es el rol Owner o Empleado: no se borra. */
 export interface RoleView {
   id: string;
   name: string;
   permissions: Permission[];
+  serviceIds: string[];
   system: boolean;
 }
 
@@ -223,7 +244,15 @@ export interface PanelMetrics {
 
 /** Catálogo público: lo que la página de reservas muestra. */
 export interface PublicCatalog {
-  tenant: { name: string; slug: string; timezone: string; currency: string; locale: string };
+  tenant: {
+    name: string;
+    slug: string;
+    timezone: string;
+    currency: string;
+    locale: string;
+    requireCustomerPhone: boolean;
+    payment: { holder: string | null; account: string | null; alias: string | null; whatsappPhone: string | null };
+  };
   services: {
     id: string;
     name: string;
@@ -231,6 +260,7 @@ export interface PublicCatalog {
     priceCents: number;
     currency: string;
     category: string | null;
+    requiresPayment: boolean;
   }[];
   resources: {
     id: string;
@@ -263,4 +293,28 @@ export interface PublicCustomerInput {
 export interface CreatedBooking {
   booking: BookingView;
   manageToken: string | null;
+}
+
+/** admin: negocios de la plataforma, con su estado y sus conteos. */
+export interface AdminTenant {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "suspended" | "deleted";
+  timezone: string;
+  locations: number;
+  members: number;
+}
+
+export interface AdminTenantDetail extends AdminTenant {
+  sedes: { id: string; name: string; timezone: string; active: boolean; suspended: boolean }[];
+  personas: { membershipId: string; userId: string; name: string; email: string; role: string; status: MembershipStatus }[];
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  disabled: boolean;
+  createdAt: string;
 }

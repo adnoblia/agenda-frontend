@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { publicAvailability, publicBookings } from "@/lib/api/endpoints";
+import { publicAvailability, publicBookings, publicLocations } from "@/lib/api/endpoints";
 import { messageFor } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/money";
 import { formatDuration } from "@/lib/time";
@@ -51,7 +51,7 @@ export function Reserva({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-8">
       <button
         onClick={paso === "horario" ? onVolver : volverAlHorario}
         className="self-start font-mono text-xs font-bold uppercase underline decoration-[3px] underline-offset-4"
@@ -79,6 +79,7 @@ export function Reserva({
           servicio={servicio}
           slot={slot}
           locale={catalogo.tenant.locale}
+          telefonoObligatorio={catalogo.tenant.requireCustomerPhone || servicio.requiresPayment}
           slug={slug}
           servicioId={servicioId}
           idemKey={idemKey}
@@ -105,7 +106,15 @@ export function Reserva({
         />
       )}
 
-      {paso === "listo" && reserva && <PasoListo slug={slug} reserva={reserva} />}
+      {paso === "listo" && reserva && (
+        <PasoListo
+          slug={slug}
+          reserva={reserva}
+          pago={servicio.requiresPayment ? catalogo.tenant.payment : null}
+          monto={formatPrice(reserva.booking.priceCents, reserva.booking.currency, catalogo.tenant.locale)}
+          servicioNombre={servicio.name}
+        />
+      )}
     </main>
   );
 }
@@ -159,15 +168,28 @@ export function ElegirHorario({
       }),
   });
 
-  const multiplesRecursos = catalogo.resources.filter((r) => r.serviceIds.includes(servicioId)).length > 1;
+  const recursos = catalogo.resources.filter((r) => r.serviceIds.includes(servicioId));
+  const multiplesRecursos = recursos.length > 1;
   const nombreRecurso = (id: string) => catalogo.resources.find((r) => r.id === id)?.name ?? "";
+  // Sedes donde se hace este servicio. Si hay más de una, el cliente elige sede antes de ver horarios.
+  const sedesDelServicio = [...new Set(recursos.map((r) => r.locationId).filter((x): x is string => !!x))];
+  const sedes = useQuery({
+    queryKey: ["sedes-publicas", slug],
+    queryFn: () => publicLocations(slug),
+    enabled: sedesDelServicio.length > 1,
+  });
+  const [sedeElegida, setSedeElegida] = useState<string | null>(null);
+  const sedeActiva = sedeElegida && sedesDelServicio.includes(sedeElegida) ? sedeElegida : (sedesDelServicio[0] ?? null);
+  const sedeDeRecurso = new Map(recursos.map((r) => [r.id, r.locationId]));
 
-  const porDia = useMemo(() => {
-    const slots = disponibilidad.data?.slots ?? [];
+  const slots = (disponibilidad.data?.slots ?? []).filter(
+    (s) => sedesDelServicio.length < 2 || sedeDeRecurso.get(s.resourceId) === sedeActiva,
+  );
+  const porDia = (() => {
     const map = new Map<string, PublicSlot[]>();
     for (const s of slots) map.set(s.localDate, [...(map.get(s.localDate) ?? []), s]);
     return Array.from(map.entries());
-  }, [disponibilidad.data]);
+  })();
 
   const [fecha, setFecha] = useState<string | null>(null);
 
@@ -188,6 +210,29 @@ export function ElegirHorario({
 
   return (
     <div className="flex flex-col gap-4">
+      {sedesDelServicio.length > 1 && (
+        <div>
+          <p className="font-mono text-xs font-bold uppercase text-muted">Sede</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {sedesDelServicio.map((id) => (
+              <button
+                key={id}
+                aria-pressed={id === sedeActiva}
+                onClick={() => {
+                  setSedeElegida(id);
+                  setFecha(null);
+                }}
+                className={`border border-ink px-4 py-2 font-mono text-xs font-bold uppercase ${
+                  id === sedeActiva ? "bg-ink text-paper" : "bg-card"
+                }`}
+              >
+                {sedes.data?.find((l) => l.id === id)?.name ?? "Sede"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div>
         <p className="font-mono text-xs font-bold uppercase text-muted">Día</p>
         <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
@@ -246,6 +291,7 @@ function PasoDatos({
   servicioId,
   slot,
   locale,
+  telefonoObligatorio,
   idemKey,
   onReservado,
   onVolver,
@@ -255,6 +301,8 @@ function PasoDatos({
   servicioId: string;
   slot: PublicSlot;
   locale: string;
+  /** El negocio lo pide siempre, o el servicio cobra por adelantado (hay que poder escribirle). */
+  telefonoObligatorio: boolean;
   idemKey: string;
   onReservado: (r: CreatedBooking) => void;
   onVolver: () => void;
@@ -291,8 +339,16 @@ function PasoDatos({
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 border border-ink bg-card p-6 shadow-card">
         <Field name="name" label="Tu nombre" required maxLength={120} autoFocus />
         <Field name="email" label="Email (opcional)" type="email" />
-        <Field name="phone" label="WhatsApp / teléfono (opcional)" />
-        <div className="flex gap-3">
+        <Field
+          name="phone"
+          type="tel"
+          label={telefonoObligatorio ? "WhatsApp" : "WhatsApp (opcional)"}
+          required={telefonoObligatorio}
+        />
+        {telefonoObligatorio && (
+          <p className="font-mono text-xs text-muted">Te escribimos por WhatsApp sobre tu turno.</p>
+        )}
+        <div className="flex flex-wrap gap-3">
           <Button type="submit" tone="confirmed" disabled={crear.isPending}>
             {crear.isPending ? "Reservando…" : "Reservar este horario"}
           </Button>
@@ -355,7 +411,7 @@ function PasoRepaso({
         </p>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button tone="confirmed" disabled={confirmar.isPending} onClick={() => confirmar.mutate()}>
           {confirmar.isPending ? "Confirmando…" : "Confirmar"}
         </Button>
@@ -391,7 +447,22 @@ function CuentaRegresiva({ hasta, onVencido }: { hasta: string; onVencido: () =>
 
 /* -------------------------------- Listo -------------------------------- */
 
-function PasoListo({ slug, reserva }: { slug: string; reserva: CreatedBooking }) {
+type Pago = PublicCatalog["tenant"]["payment"];
+
+function PasoListo({
+  slug,
+  reserva,
+  pago,
+  monto,
+  servicioNombre,
+}: {
+  slug: string;
+  reserva: CreatedBooking;
+  /** Solo para servicios con pago previo: a dónde transferir. */
+  pago: Pago | null;
+  monto: string;
+  servicioNombre: string;
+}) {
   const { booking, manageToken } = reserva;
   const link = manageToken ? `/${slug}/mi-turno/${booking.id}?t=${manageToken}` : null;
   const [copiado, setCopiado] = useState(false);
@@ -409,6 +480,10 @@ function PasoListo({ slug, reserva }: { slug: string; reserva: CreatedBooking })
           ? "Te esperamos en el horario elegido."
           : "El negocio todavía tiene que confirmarlo. Te va a avisar en cuanto lo haga."}
       </p>
+
+      {pago && booking.status !== "confirmed" && (
+        <InstruccionesDePago pago={pago} monto={monto} servicio={servicioNombre} />
+      )}
 
       {link && (
         <div className="flex flex-col gap-2 border-t border-ink pt-4">
@@ -436,6 +511,49 @@ function PasoListo({ slug, reserva }: { slug: string; reserva: CreatedBooking })
             Ver mi turno →
           </Link>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Datos para transferir y a dónde mandar el comprobante. El turno se confirma cuando el negocio lo revisa. */
+function InstruccionesDePago({ pago, monto, servicio }: { pago: Pago; monto: string; servicio: string }) {
+  const digitos = pago.whatsappPhone?.replace(/\D/g, "") ?? "";
+  const texto = `Hola! Te envío el comprobante de la transferencia por mi turno de ${servicio}.`;
+  return (
+    <div className="flex flex-col gap-2 border border-ink bg-card p-4">
+      <p className="font-mono text-xs font-bold uppercase">Pagá para confirmar · {monto}</p>
+      {pago.holder && (
+        <p>
+          <span className="font-mono text-xs uppercase text-muted">Titular</span> <strong>{pago.holder}</strong>
+        </p>
+      )}
+      {pago.account && (
+        <p>
+          <span className="font-mono text-xs uppercase text-muted">Cuenta</span> <strong>{pago.account}</strong>
+        </p>
+      )}
+      {pago.alias && (
+        <p>
+          <span className="font-mono text-xs uppercase text-muted">Alias</span> <strong>{pago.alias}</strong>
+        </p>
+      )}
+      {digitos ? (
+        <>
+          <p className="text-sm">
+            Después de transferir, mandá el comprobante por WhatsApp. El negocio lo revisa y te confirma el turno.
+          </p>
+          <a
+            href={`https://wa.me/${digitos}?text=${encodeURIComponent(texto)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 flex items-center justify-center border border-ink bg-confirmed px-4 py-3 font-bold uppercase shadow-card"
+          >
+            Enviar comprobante por WhatsApp
+          </a>
+        </>
+      ) : (
+        <p className="text-sm">Te escribimos por WhatsApp cuando el negocio confirme el pago.</p>
       )}
     </div>
   );

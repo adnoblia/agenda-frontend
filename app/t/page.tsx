@@ -16,13 +16,15 @@ export default function PanelIndex() {
 
   useEffect(() => {
     if (state.status === "anon") router.replace("/entrar");
-    if (state.status === "in") {
+    // El administrador de la plataforma no tiene panel de negocio.
+    if (state.status === "in" && state.isPlatformAdmin) router.replace("/admin");
+    if (state.status === "in" && !state.isPlatformAdmin) {
       const first = state.memberships.find((m) => m.status === "active" && m.tenantStatus === "active");
       if (first) router.replace(`/t/${first.tenantId}/agenda`);
     }
   }, [state, router]);
 
-  if (state.status !== "in") return <Loading />;
+  if (state.status !== "in" || state.isPlatformAdmin) return <Loading />;
 
   const invites = state.memberships.filter((m) => m.status === "invited");
   if (invites.length === 0 && state.memberships.length === 0) {
@@ -65,8 +67,8 @@ export default function PanelIndex() {
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-5xl font-bold uppercase tracking-tight">{title}</h1>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-8">
+      <h1 className="text-4xl md:text-5xl font-bold uppercase tracking-tight">{title}</h1>
       {children}
     </main>
   );

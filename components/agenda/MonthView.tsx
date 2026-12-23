@@ -24,7 +24,7 @@ export function MonthView({ monthStart, bookings, zone, serviceName, isToday, on
   const dias = Array.from({ length: totalDias }, (_, i) => gridStart.plus({ days: i }));
 
   return (
-    <div className="flex-1 overflow-auto p-2">
+    <div className="flex-1 overflow-auto p-1 md:p-2">
       <div className="grid grid-cols-7 border-t border-l border-ink">
         {dias.slice(0, 7).map((d) => (
           <div
@@ -46,13 +46,19 @@ export function MonthView({ monthStart, bookings, zone, serviceName, isToday, on
               key={diaKey}
               onClick={() => onElegirDia(dia)}
               className={[
-                "flex min-h-[96px] flex-col items-stretch gap-1 border-b border-r border-ink p-1 text-left align-top",
+                "flex min-h-14 min-w-0 flex-col items-stretch gap-1 border-b border-r border-ink p-1 text-left align-top md:min-h-[96px]",
                 fueraDeMes ? "bg-card opacity-40" : "bg-card",
                 isToday(dia) ? "ring-2 ring-inset ring-accent" : "",
               ].join(" ")}
             >
               <span className="font-mono text-xs font-bold">{dia.toFormat("d")}</span>
-              <div className="flex flex-col gap-0.5">
+              {/* Móvil: la celda mide ~50px, así que solo se muestra cuántas citas hay. */}
+              {citas.length > 0 && (
+                <span className="self-start border border-ink bg-confirmed px-1 font-mono text-[10px] font-bold md:hidden">
+                  {citas.length}
+                </span>
+              )}
+              <div className="hidden flex-col gap-0.5 md:flex">
                 {citas.slice(0, MAX_VISIBLE).map((b) => (
                   <span
                     key={b.id}

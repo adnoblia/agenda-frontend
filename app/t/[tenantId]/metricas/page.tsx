@@ -21,16 +21,16 @@ export default function MetricasPage() {
   const [desde, setDesde] = useState(hoy.startOf("month").toISODate()!);
   const [hasta, setHasta] = useState(hoy.endOf("month").toISODate()!);
 
-  if (tenantQ.isPending) return <p className="p-8 font-mono font-bold uppercase">Cargando…</p>;
-  if (tenantQ.isError) return <p className="p-8 font-bold">{messageFor(tenantQ.error)}</p>;
+  if (tenantQ.isPending) return <p className="p-4 md:p-8 font-mono font-bold uppercase">Cargando…</p>;
+  if (tenantQ.isError) return <p className="p-4 md:p-8 font-bold">{messageFor(tenantQ.error)}</p>;
 
   const zona = tenantQ.data!.timezone;
   const from = DateTime.fromISO(desde, { zone: zona }).startOf("day").toISO({ suppressMilliseconds: true })!;
   const to = DateTime.fromISO(hasta, { zone: zona }).plus({ days: 1 }).startOf("day").toISO({ suppressMilliseconds: true })!;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-4xl font-bold uppercase tracking-tight">Métricas</h1>
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-8">
+      <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Métricas</h1>
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">

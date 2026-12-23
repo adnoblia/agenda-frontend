@@ -46,21 +46,21 @@ function EntrarForm() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
+    <main className="flex flex-1 items-start justify-center p-4 md:items-center md:p-6">
       <div className="grid w-full max-w-4xl grid-cols-1 border border-ink bg-card shadow-lift md:grid-cols-2">
-        <div className="flex flex-col justify-between gap-8 border-b border-ink bg-accent p-8 md:border-b-0 md:border-r">
+        <div className="@container flex flex-col justify-between gap-6 border-b border-ink bg-accent p-5 md:gap-8 md:border-b-0 md:p-8 md:border-r">
           <div className="flex items-center justify-between">
             <Marca />
             <Link href="/" className="font-mono text-sm font-bold uppercase underline">
               ← inicio
             </Link>
           </div>
-          <p className="text-[clamp(3rem,8vw,6rem)] leading-[0.85] font-bold tracking-[-0.04em] uppercase">
+          <p className="text-[clamp(2rem,14cqi,6rem)] leading-[0.85] break-words font-bold tracking-[-0.04em] uppercase">
             {mode === "entrar" ? "Hola de nuevo" : "Arranquemos"}
           </p>
         </div>
 
-        <form onSubmit={onSubmit} className="flex flex-col gap-6 p-8">
+        <form onSubmit={onSubmit} className="flex flex-col gap-5 p-5 md:gap-6 md:p-8">
           <div className="flex gap-2">
             {(["entrar", "crear"] as const).map((m) => (
               <button

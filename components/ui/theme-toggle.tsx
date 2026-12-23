@@ -20,7 +20,7 @@ export function ThemeToggle() {
       onClick={alternar}
       suppressHydrationWarning
       aria-label={theme === "light" ? "Pasar a tema oscuro" : "Pasar a tema claro"}
-      className="fixed right-4 bottom-4 z-40 border border-ink bg-card px-3 py-2 font-mono text-sm font-bold shadow-card"
+      className="theme-toggle fixed right-4 bottom-4 z-40 border border-ink bg-card px-3 py-2 font-mono text-sm font-bold shadow-card"
     >
       {theme === "light" ? "🌙" : "☀️"}
     </button>

@@ -7,22 +7,28 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { messageFor } from "@/lib/api/errors";
-import { resources, roles, services as listServices, staff, type ResourceInput } from "@/lib/api/endpoints";
-import type { MemberView, Permission, ResourceView, RoleView, ServiceView } from "@/lib/api/types";
-import { PERMISSIONS } from "@/lib/permissions";
+import {
+  locations as listLocations,
+  resources,
+  roles,
+  services as listServices,
+  staff,
+  type ResourceInput,
+} from "@/lib/api/endpoints";
+import type { MemberView, ResourceView, RolePermission, RoleView, ServiceView } from "@/lib/api/types";
 
 const TABS = ["miembros", "roles", "recursos"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { miembros: "Miembros", roles: "Roles", recursos: "Recursos" };
+const TAB_LABEL: Record<Tab, string> = { miembros: "Miembros", roles: "Puestos", recursos: "Recursos" };
 
-/** Equipo: quién trabaja en el negocio, qué puede hacer, y qué recursos tiene la agenda. */
+/** Equipo: quién trabaja, en qué sede, qué puesto tiene, y qué recursos tiene la agenda. */
 export default function EquipoPage() {
   const { tenantId } = useParams<{ tenantId: string }>();
   const [tab, setTab] = useState<Tab>("miembros");
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-4xl font-bold uppercase tracking-tight">Equipo</h1>
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-8">
+      <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Equipo</h1>
 
       <div className="flex gap-2">
         {TABS.map((t) => (
@@ -39,7 +45,7 @@ export default function EquipoPage() {
       </div>
 
       {tab === "miembros" && <Miembros tenantId={tenantId} />}
-      {tab === "roles" && <Roles tenantId={tenantId} />}
+      {tab === "roles" && <Puestos tenantId={tenantId} />}
       {tab === "recursos" && <Recursos tenantId={tenantId} />}
     </main>
   );
@@ -53,11 +59,13 @@ function Miembros({ tenantId }: { tenantId: string }) {
 
   const miembros = useQuery({ queryKey: ["staff", tenantId], queryFn: () => staff.list(tenantId) });
   const rolesQ = useQuery({ queryKey: ["roles", tenantId], queryFn: () => roles.list(tenantId) });
+  const sedesQ = useQuery({ queryKey: ["locations", tenantId], queryFn: () => listLocations.list(tenantId) });
 
   const invalidar = () => qc.invalidateQueries({ queryKey: ["staff", tenantId] });
 
   const invitar = useMutation({
-    mutationFn: (input: { email: string; roleId: string; jobTitle?: string }) => staff.invite(tenantId, input),
+    mutationFn: (input: { email: string; roleId: string; jobTitle?: string; locationId?: string | null }) =>
+      staff.invite(tenantId, input),
     onSuccess: () => {
       toast.success("Invitación enviada");
       setInvitando(false);
@@ -72,7 +80,7 @@ function Miembros({ tenantId }: { tenantId: string }) {
       input,
     }: {
       id: string;
-      input: { roleId?: string; status?: "active" | "disabled" };
+      input: { roleId?: string; status?: "active" | "disabled"; locationId?: string | null };
     }) => staff.update(tenantId, id, input),
     onSuccess: () => {
       toast.success("Guardado");
@@ -81,10 +89,13 @@ function Miembros({ tenantId }: { tenantId: string }) {
     onError: (err) => toast.error(messageFor(err)),
   });
 
-  if (miembros.isPending || rolesQ.isPending) return <p className="font-mono font-bold uppercase">Cargando…</p>;
+  if (miembros.isPending || rolesQ.isPending || sedesQ.isPending) {
+    return <p className="font-mono font-bold uppercase">Cargando…</p>;
+  }
   if (miembros.isError) return <p className="font-bold">{messageFor(miembros.error)}</p>;
 
   const listaRoles = rolesQ.data ?? [];
+  const sedes = (sedesQ.data ?? []).filter((s) => s.active);
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,6 +108,7 @@ function Miembros({ tenantId }: { tenantId: string }) {
       {invitando && (
         <InvitarForm
           roles={listaRoles}
+          sedes={sedes}
           busy={invitar.isPending}
           onCancel={() => setInvitando(false)}
           onSubmit={(input) => invitar.mutate(input)}
@@ -105,24 +117,44 @@ function Miembros({ tenantId }: { tenantId: string }) {
 
       <ul className="flex flex-col gap-3">
         {miembros.data!.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 border border-ink bg-card p-4 shadow-card">
+          <li key={m.id} className="flex flex-col gap-3 border border-ink bg-card p-4 shadow-card">
             <div className="min-w-0">
               <p className="text-lg font-bold">{m.name}</p>
               <p className="font-mono text-xs text-muted">{m.email}</p>
               <p className="font-mono text-xs font-bold uppercase text-muted">{estadoLabel(m.status)}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={m.roleId}
-                onChange={(e) => actualizar.mutate({ id: m.id, input: { roleId: e.target.value } })}
-                className="border border-ink bg-paper px-2 py-1 font-mono text-xs font-bold uppercase"
-              >
-                {listaRoles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[10px] font-bold uppercase text-muted">Puesto</span>
+                <select
+                  value={m.roleId}
+                  onChange={(e) => actualizar.mutate({ id: m.id, input: { roleId: e.target.value } })}
+                  className="border border-ink bg-paper px-2 py-1 font-mono text-xs font-bold uppercase"
+                >
+                  {listaRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {sedes.length > 0 && (
+                <label className="flex flex-col gap-1">
+                  <span className="font-mono text-[10px] font-bold uppercase text-muted">Sede</span>
+                  <select
+                    value={m.locationId ?? ""}
+                    onChange={(e) => actualizar.mutate({ id: m.id, input: { locationId: e.target.value || null } })}
+                    className="border border-ink bg-paper px-2 py-1 font-mono text-xs font-bold uppercase"
+                  >
+                    <option value="">Sin sede</option>
+                    {sedes.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {m.status !== "invited" && (
                 <Button
                   tone={m.status === "active" ? "accent" : "confirmed"}
@@ -148,13 +180,15 @@ function estadoLabel(status: MemberView["status"]): string {
 
 function InvitarForm({
   roles,
+  sedes,
   busy,
   onSubmit,
   onCancel,
 }: {
   roles: RoleView[];
+  sedes: { id: string; name: string }[];
   busy: boolean;
-  onSubmit: (input: { email: string; roleId: string; jobTitle?: string }) => void;
+  onSubmit: (input: { email: string; roleId: string; jobTitle?: string; locationId?: string | null }) => void;
   onCancel: () => void;
 }) {
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -164,6 +198,7 @@ function InvitarForm({
       email: String(f.get("email") ?? "").trim(),
       roleId: String(f.get("roleId") ?? ""),
       jobTitle: String(f.get("jobTitle") ?? "").trim() || undefined,
+      locationId: sedes.length > 0 ? String(f.get("locationId") ?? "") : undefined,
     });
   }
 
@@ -171,9 +206,9 @@ function InvitarForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 border border-ink bg-card p-6 shadow-card">
       <p className="text-sm">La persona ya tiene que tener una cuenta creada en Agenda con ese email.</p>
       <Field name="email" label="Email" type="email" required autoFocus />
-      <Field name="jobTitle" label="Puesto (opcional)" maxLength={120} />
+      <Field name="jobTitle" label="Cargo para mostrar (opcional)" maxLength={120} />
       <label className="flex flex-col gap-1">
-        <span className="font-mono text-xs font-bold uppercase">Rol</span>
+        <span className="font-mono text-xs font-bold uppercase">Puesto</span>
         <select name="roleId" required className="border border-ink bg-paper px-3 py-2 text-lg outline-none focus:bg-hold">
           {roles.map((r) => (
             <option key={r.id} value={r.id}>
@@ -182,7 +217,19 @@ function InvitarForm({
           ))}
         </select>
       </label>
-      <div className="flex gap-3">
+      {sedes.length > 0 && (
+        <label className="flex flex-col gap-1">
+          <span className="font-mono text-xs font-bold uppercase">Sede</span>
+          <select name="locationId" required className="border border-ink bg-paper px-3 py-2 text-lg outline-none focus:bg-hold">
+            {sedes.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
           {busy ? "Invitando…" : "Invitar"}
         </Button>
@@ -194,19 +241,25 @@ function InvitarForm({
   );
 }
 
-/* ------------------------------- Roles ------------------------------- */
+/* ------------------------------ Puestos ------------------------------ */
 
-function Roles({ tenantId }: { tenantId: string }) {
+/**
+ * Un puesto es lo que hace una persona: qué servicios atiende y si confirma sus reservas.
+ * Ver su propia agenda viene siempre con el puesto. El dueño tiene todo y no se edita.
+ */
+function Puestos({ tenantId }: { tenantId: string }) {
   const qc = useQueryClient();
   const [editando, setEditando] = useState<RoleView | "nuevo" | null>(null);
 
   const rolesQ = useQuery({ queryKey: ["roles", tenantId], queryFn: () => roles.list(tenantId) });
+  const serviciosQ = useQuery({ queryKey: ["services", tenantId], queryFn: () => listServices(tenantId) });
   const invalidar = () => qc.invalidateQueries({ queryKey: ["roles", tenantId] });
 
   const crear = useMutation({
-    mutationFn: (input: { name: string; permissions: Permission[] }) => roles.create(tenantId, input),
+    mutationFn: (input: { name: string; permissions: RolePermission[]; serviceIds: string[] }) =>
+      roles.create(tenantId, input),
     onSuccess: () => {
-      toast.success("Rol creado");
+      toast.success("Puesto creado");
       setEditando(null);
       void invalidar();
     },
@@ -214,12 +267,18 @@ function Roles({ tenantId }: { tenantId: string }) {
   });
 
   const actualizar = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: { name: string; permissions: Permission[] } }) =>
-      roles.update(tenantId, id, input),
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: string;
+      input: { name: string; permissions: RolePermission[]; serviceIds: string[] };
+    }) => roles.update(tenantId, id, input),
     onSuccess: () => {
       toast.success("Guardado");
       setEditando(null);
-      void invalidar();
+      void qc.invalidateQueries({ queryKey: ["roles", tenantId] });
+      void qc.invalidateQueries({ queryKey: ["resources", tenantId] });
     },
     onError: (err) => toast.error(messageFor(err)),
   });
@@ -227,26 +286,30 @@ function Roles({ tenantId }: { tenantId: string }) {
   const borrar = useMutation({
     mutationFn: (id: string) => roles.remove(tenantId, id),
     onSuccess: () => {
-      toast.success("Rol eliminado");
+      toast.success("Puesto eliminado");
       void invalidar();
     },
     onError: (err) => toast.error(messageFor(err)),
   });
 
-  if (rolesQ.isPending) return <p className="font-mono font-bold uppercase">Cargando…</p>;
+  if (rolesQ.isPending || serviciosQ.isPending) return <p className="font-mono font-bold uppercase">Cargando…</p>;
   if (rolesQ.isError) return <p className="font-bold">{messageFor(rolesQ.error)}</p>;
+  if (serviciosQ.isError) return <p className="font-bold">{messageFor(serviciosQ.error)}</p>;
+
+  const catalogo = serviciosQ.data ?? [];
 
   return (
     <div className="flex flex-col gap-4">
       {editando === null && (
         <Button tone="confirmed" className="self-start" onClick={() => setEditando("nuevo")}>
-          + Nuevo rol
+          + Nuevo puesto
         </Button>
       )}
 
       {editando !== null && (
-        <RolForm
-          rol={editando === "nuevo" ? undefined : editando}
+        <PuestoForm
+          puesto={editando === "nuevo" ? undefined : editando}
+          catalogo={catalogo}
           busy={crear.isPending || actualizar.isPending}
           onCancel={() => setEditando(null)}
           onSubmit={(input) => (editando === "nuevo" ? crear.mutate(input) : actualizar.mutate({ id: editando.id, input }))}
@@ -254,57 +317,69 @@ function Roles({ tenantId }: { tenantId: string }) {
       )}
 
       <ul className="flex flex-col gap-3">
-        {rolesQ.data!.map((r) => (
-          <li key={r.id} className="border border-ink bg-card p-4 shadow-card">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-lg font-bold">
-                {r.name} {r.system && <span className="font-mono text-xs font-normal text-muted">· de fábrica</span>}
-              </p>
-              <div className="flex gap-2">
-                <Button tone="paper" onClick={() => setEditando(r)}>
-                  Editar
-                </Button>
-                {!r.system && (
-                  <Button
-                    tone="accent"
-                    onClick={() => {
-                      if (confirm(`¿Eliminar el rol "${r.name}"?`)) borrar.mutate(r.id);
-                    }}
-                    disabled={borrar.isPending}
-                  >
-                    Eliminar
-                  </Button>
+        {rolesQ.data!.map((r) => {
+          const dueno = r.permissions.includes("tenant.settings.manage");
+          const confirma = r.permissions.includes("bookings.confirm.own");
+          return (
+            <li key={r.id} className="border border-ink bg-card p-4 shadow-card">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-lg font-bold">
+                  {r.name}{" "}
+                  {dueno && <span className="font-mono text-xs font-normal text-muted">· todos los permisos</span>}
+                </p>
+                {!dueno && (
+                  <div className="flex gap-2">
+                    <Button tone="paper" onClick={() => setEditando(r)}>
+                      Editar
+                    </Button>
+                    {!r.system && (
+                      <Button
+                        tone="accent"
+                        onClick={() => {
+                          if (confirm(`¿Eliminar el puesto "${r.name}"?`)) borrar.mutate(r.id);
+                        }}
+                        disabled={borrar.isPending}
+                      >
+                        Eliminar
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
-            <p className="mt-2 font-mono text-xs text-muted">
-              {r.permissions.length === 0 ? "Sin permisos" : `${r.permissions.length} permiso(s)`}
-            </p>
-          </li>
-        ))}
+              {!dueno && (
+                <p className="mt-2 font-mono text-xs text-muted">
+                  {r.serviceIds.length} servicio(s) · {confirma ? "confirma sus reservas" : "solo ve su agenda"}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
 }
 
-function RolForm({
-  rol,
+function PuestoForm({
+  puesto,
+  catalogo,
   busy,
   onSubmit,
   onCancel,
 }: {
-  rol?: RoleView;
+  puesto?: RoleView;
+  catalogo: ServiceView[];
   busy: boolean;
-  onSubmit: (input: { name: string; permissions: Permission[] }) => void;
+  onSubmit: (input: { name: string; permissions: RolePermission[]; serviceIds: string[] }) => void;
   onCancel: () => void;
 }) {
-  const [seleccionados, setSeleccionados] = useState<Set<Permission>>(new Set(rol?.permissions ?? []));
+  const [servicios, setServicios] = useState<Set<string>>(new Set(puesto?.serviceIds ?? []));
+  const [confirma, setConfirma] = useState(puesto?.permissions.includes("bookings.confirm.own") ?? false);
 
-  function toggle(p: Permission) {
-    setSeleccionados((prev) => {
+  function toggle(id: string) {
+    setServicios((prev) => {
       const next = new Set(prev);
-      if (next.has(p)) next.delete(p);
-      else next.add(p);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -312,26 +387,46 @@ function RolForm({
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    onSubmit({ name: String(f.get("name") ?? "").trim(), permissions: Array.from(seleccionados) });
+    onSubmit({
+      name: String(f.get("name") ?? "").trim(),
+      permissions: confirma ? ["bookings.read.own", "bookings.confirm.own"] : ["bookings.read.own"],
+      serviceIds: Array.from(servicios),
+    });
   }
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 border border-ink bg-card p-6 shadow-card">
-      <Field name="name" label="Nombre del rol" defaultValue={rol?.name} required maxLength={60} autoFocus />
+      <Field name="name" label="Nombre del puesto" defaultValue={puesto?.name} required maxLength={60} autoFocus />
+
       <div>
-        <p className="font-mono text-xs font-bold uppercase">Permisos</p>
-        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {PERMISSIONS.map((p) => (
-            <label key={p.key} className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={seleccionados.has(p.key)} onChange={() => toggle(p.key)} className="mt-1" />
-              {p.label}
-            </label>
-          ))}
-        </div>
+        <p className="font-mono text-xs font-bold uppercase">Servicios que hace</p>
+        {catalogo.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Todavía no hay servicios. Cargalos en la pestaña Servicios.</p>
+        ) : (
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {catalogo.map((s) => (
+              <label key={s.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={servicios.has(s.id)} onChange={() => toggle(s.id)} />
+                {s.name}
+                {s.category && <span className="font-mono text-[10px] uppercase text-muted">{s.category}</span>}
+              </label>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="flex gap-3">
+
+      <label className="flex items-start gap-2 border border-ink bg-paper p-3 text-sm">
+        <input type="checkbox" checked={confirma} onChange={(e) => setConfirma(e.target.checked)} className="mt-1" />
+        <span>
+          <strong>Puede confirmar sus reservas</strong>
+          <br />
+          Sin esto, quien tiene el puesto solo ve su agenda. Con esto, puede confirmar las reservas que le tocan.
+        </span>
+      </label>
+
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
-          {busy ? "Guardando…" : rol ? "Guardar cambios" : "Crear rol"}
+          {busy ? "Guardando…" : puesto ? "Guardar cambios" : "Crear puesto"}
         </Button>
         <Button type="button" tone="paper" onClick={onCancel}>
           Cancelar
@@ -398,7 +493,8 @@ function Recursos({ tenantId }: { tenantId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
-        Son las columnas de tu agenda: profesionales, salas, canchas o equipamiento que se pueden reservar.
+        Son las columnas de tu agenda: salas, canchas o equipamiento que se pueden reservar. Las personas tienen su
+        agenda automáticamente al asignarles sede; sus servicios salen de su puesto.
       </p>
 
       {catalogo.length === 0 && (
@@ -513,12 +609,8 @@ function ServiciosForm({
           ))}
         </div>
       )}
-      <div className="flex gap-3">
-        <Button
-          tone="confirmed"
-          disabled={busy}
-          onClick={() => onSubmit(Array.from(seleccionados))}
-        >
+      <div className="flex flex-wrap gap-3">
+        <Button tone="confirmed" disabled={busy} onClick={() => onSubmit(Array.from(seleccionados))}>
           {busy ? "Guardando…" : "Guardar servicios"}
         </Button>
         <Button tone="paper" onClick={onCancel}>
@@ -544,7 +636,7 @@ function RecursoForm({
   onSubmit: (input: ResourceInput) => void;
   onCancel: () => void;
 }) {
-  const [tipo, setTipo] = useState<ResourceInput["type"]>("staff");
+  const [tipo, setTipo] = useState<ResourceInput["type"]>("room");
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -567,10 +659,10 @@ function RecursoForm({
           onChange={(e) => setTipo(e.target.value as ResourceInput["type"])}
           className="border border-ink bg-paper px-3 py-2 text-lg outline-none focus:bg-hold"
         >
-          <option value="staff">Profesional</option>
           <option value="room">Sala</option>
           <option value="court">Cancha</option>
           <option value="equipment">Equipamiento</option>
+          <option value="staff">Profesional (agenda de una persona)</option>
         </select>
       </label>
 
@@ -596,7 +688,7 @@ function RecursoForm({
         </label>
       )}
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy || (tipo === "staff" && miembros.length === 0)}>
           {busy ? "Creando…" : "Crear recurso"}
         </Button>

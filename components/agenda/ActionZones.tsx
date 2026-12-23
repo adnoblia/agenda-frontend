@@ -28,7 +28,7 @@ const ZONES: ZoneDef[] = [
 export function ActionZones({ booking, now }: { booking: BookingView | null; now: number }) {
   if (!booking) return null;
   return (
-    <div className="sticky top-0 z-40 flex gap-3 border-b border-ink bg-paper p-3">
+    <div className="sticky top-0 z-40 flex gap-2 border-b border-ink bg-paper p-2 md:gap-3 md:p-3">
       <p className="hidden self-center font-mono text-xs uppercase md:block">Soltá sobre:</p>
       {ZONES.map((z) => {
         const started = Date.parse(booking.startsAt) <= now;
@@ -47,7 +47,7 @@ function Zone({ def, disabled }: { def: ZoneDef; disabled: boolean }) {
     <div
       ref={setNodeRef}
       className={[
-        "flex-1 border border-ink px-3 py-3 text-center font-bold uppercase transition-transform",
+        "min-w-0 flex-1 border border-ink px-1 py-3 text-center text-xs font-bold uppercase transition-transform md:px-3 md:text-base",
         disabled ? "bg-card opacity-30" : def.tone,
         isOver && !disabled ? "-translate-y-1 shadow-lift scale-105" : "shadow-card",
       ].join(" ")}

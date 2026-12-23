@@ -1,5 +1,8 @@
 import { api, storeTokens, type TokenPair } from "./client";
 import type {
+  AdminTenant,
+  AdminTenantDetail,
+  AdminUser,
   BookingView,
   CalendarView,
   CreatedBooking,
@@ -10,7 +13,7 @@ import type {
   MeResult,
   MemberView,
   PanelMetrics,
-  Permission,
+  RolePermission,
   PublicCatalog,
   PublicCustomerInput,
   PublicSlot,
@@ -61,13 +64,31 @@ export const tenants = {
   settings: (tenantId: string) => api<TenantSettings>(`/tenants/${tenantId}/settings`),
   updateSettings: (tenantId: string, input: Partial<TenantSettings>) =>
     api<TenantSettings>(`/tenants/${tenantId}/settings`, { method: "PATCH", body: input }),
-  /** Reversible: cierra el negocio hasta reactivarlo. */
-  suspend: (tenantId: string, reason?: string) =>
-    api<Tenant>(`/tenants/${tenantId}/suspend`, { method: "POST", body: reason ? { reason } : {} }),
-  reactivate: (tenantId: string) => api<Tenant>(`/tenants/${tenantId}/reactivate`, { method: "POST" }),
-  /** Final para la app: exige escribir el slug exacto para confirmar. */
-  remove: (tenantId: string, confirmSlug: string) =>
-    api<Tenant>(`/tenants/${tenantId}/delete`, { method: "POST", body: { confirmSlug } }),
+};
+
+/**
+ * Administración de la plataforma. Solo responde a quien está en PLATFORM_ADMIN_EMAILS;
+ * para cualquier otra cuenta el back contesta 403 NOT_PLATFORM_ADMIN.
+ */
+export const admin = {
+  tenants: () => api<AdminTenant[]>("/admin/tenants"),
+  tenant: (tenantId: string) => api<AdminTenantDetail>(`/admin/tenants/${tenantId}`),
+  /** Reversible: cierra el negocio, su personal y su página pública hasta reactivarlo. */
+  suspendTenant: (tenantId: string, reason?: string) =>
+    api<Tenant>(`/admin/tenants/${tenantId}/suspend`, { method: "POST", body: reason ? { reason } : {} }),
+  reactivateTenant: (tenantId: string) => api<Tenant>(`/admin/tenants/${tenantId}/reactivate`, { method: "POST" }),
+  /** Baja definitiva: exige escribir el slug exacto. */
+  deleteTenant: (tenantId: string, confirmSlug: string) =>
+    api<Tenant>(`/admin/tenants/${tenantId}/delete`, { method: "POST", body: { confirmSlug } }),
+  suspendLocation: (tenantId: string, locationId: string) =>
+    api<{ id: string; suspended: boolean }>(`/admin/tenants/${tenantId}/locations/${locationId}/suspend`, { method: "POST" }),
+  reactivateLocation: (tenantId: string, locationId: string) =>
+    api<{ id: string; suspended: boolean }>(`/admin/tenants/${tenantId}/locations/${locationId}/reactivate`, {
+      method: "POST",
+    }),
+  users: () => api<AdminUser[]>("/admin/users"),
+  disableUser: (userId: string) => api<{ id: string; disabled: boolean }>(`/admin/users/${userId}/disable`, { method: "POST" }),
+  enableUser: (userId: string) => api<{ id: string; disabled: boolean }>(`/admin/users/${userId}/enable`, { method: "POST" }),
 };
 
 /** Ventana [from, to) en ISO con offset, p. ej. 2027-01-04T00:00:00-03:00. */
@@ -129,22 +150,26 @@ export const bookings = {
 /** Invitar exige que la persona ya tenga cuenta (si no, el back tira 404 USER_NOT_FOUND). */
 export const staff = {
   list: (tenantId: string) => api<MemberView[]>(`/tenants/${tenantId}/staff`),
-  invite: (tenantId: string, input: { email: string; roleId: string; jobTitle?: string }) =>
+  invite: (tenantId: string, input: { email: string; roleId: string; jobTitle?: string; locationId?: string | null }) =>
     api<MemberView>(`/tenants/${tenantId}/staff`, { method: "POST", body: input }),
   update: (
     tenantId: string,
     membershipId: string,
-    input: { roleId?: string; jobTitle?: string | null; status?: "active" | "disabled" },
+    input: { roleId?: string; jobTitle?: string | null; status?: "active" | "disabled"; locationId?: string | null },
   ) => api<MemberView>(`/tenants/${tenantId}/staff/${membershipId}`, { method: "PATCH", body: input }),
 };
 
 /** El rol "owner" es `system: true`: no se edita ni se borra, siempre tiene los 16 permisos. */
 export const roles = {
   list: (tenantId: string) => api<RoleView[]>(`/tenants/${tenantId}/roles`),
-  create: (tenantId: string, input: { name: string; permissions: Permission[] }) =>
+  /** Un puesto solo puede tener bookings.read.own (siempre) y, opcional, bookings.confirm.own. */
+  create: (tenantId: string, input: { name: string; permissions: RolePermission[]; serviceIds: string[] }) =>
     api<RoleView>(`/tenants/${tenantId}/roles`, { method: "POST", body: input }),
-  update: (tenantId: string, roleId: string, input: { name?: string; permissions?: Permission[] }) =>
-    api<RoleView>(`/tenants/${tenantId}/roles/${roleId}`, { method: "PATCH", body: input }),
+  update: (
+    tenantId: string,
+    roleId: string,
+    input: { name?: string; permissions?: RolePermission[]; serviceIds?: string[] },
+  ) => api<RoleView>(`/tenants/${tenantId}/roles/${roleId}`, { method: "PATCH", body: input }),
   remove: (tenantId: string, roleId: string) =>
     api<void>(`/tenants/${tenantId}/roles/${roleId}`, { method: "DELETE" }),
 };
@@ -234,6 +259,13 @@ export const customers = {
  */
 export function publicCatalog(slug: string) {
   return api<PublicCatalog>(`/public/${encodeURIComponent(slug)}/catalog`, { auth: false });
+}
+
+/** Sedes activas del negocio: solo lo que el público necesita para elegir una. */
+export function publicLocations(slug: string) {
+  return api<{ id: string; name: string; timezone: string }[]>(`/public/${encodeURIComponent(slug)}/locations`, {
+    auth: false,
+  });
 }
 
 /** Huecos libres de un servicio entre `from` y `to` (fechas locales YYYY-MM-DD, inclusive). */

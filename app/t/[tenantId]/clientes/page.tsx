@@ -58,8 +58,8 @@ export default function ClientesPage() {
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-4xl font-bold uppercase tracking-tight">Clientes</h1>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-8">
+      <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Clientes</h1>
 
       <input
         value={q}
@@ -148,7 +148,7 @@ function ClienteForm({
           className="border border-ink bg-paper px-3 py-2 text-lg outline-none focus:bg-hold"
         />
       </label>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" tone="confirmed" disabled={busy}>
           {busy ? "Guardando…" : cliente ? "Guardar cambios" : "Crear cliente"}
         </Button>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { type FormEvent } from "react";
+import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { messageFor } from "@/lib/api/errors";
 import { tenants } from "@/lib/api/endpoints";
 import type { Tenant, TenantSettings } from "@/lib/api/types";
 
-/** Ajustes: datos del negocio, reglas de reserva, y la zona de peligro (suspender/eliminar). */
+/** Ajustes del negocio: datos, reglas de reserva, y cobro y WhatsApp. Suspender o eliminar lo hace la administración de la plataforma. */
 export default function AjustesPage() {
   const { tenantId } = useParams<{ tenantId: string }>();
   const qc = useQueryClient();
@@ -38,13 +38,13 @@ export default function AjustesPage() {
     onError: (err) => toast.error(messageFor(err)),
   });
 
-  if (tenantQ.isPending || settingsQ.isPending) return <p className="p-8 font-mono font-bold uppercase">Cargando…</p>;
-  if (tenantQ.isError) return <p className="p-8 font-bold">{messageFor(tenantQ.error)}</p>;
-  if (settingsQ.isError) return <p className="p-8 font-bold">{messageFor(settingsQ.error)}</p>;
+  if (tenantQ.isPending || settingsQ.isPending) return <p className="p-4 md:p-8 font-mono font-bold uppercase">Cargando…</p>;
+  if (tenantQ.isError) return <p className="p-4 md:p-8 font-bold">{messageFor(tenantQ.error)}</p>;
+  if (settingsQ.isError) return <p className="p-4 md:p-8 font-bold">{messageFor(settingsQ.error)}</p>;
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 p-8">
-      <h1 className="text-4xl font-bold uppercase tracking-tight">Ajustes</h1>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 p-4 md:p-8">
+      <h1 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Ajustes</h1>
 
       <DatosDelNegocio tenant={tenantQ.data!} busy={guardarDatos.isPending} onSubmit={(i) => guardarDatos.mutate(i)} />
 
@@ -54,7 +54,11 @@ export default function AjustesPage() {
         onSubmit={(i) => guardarReglas.mutate(i)}
       />
 
-      <ZonaDePeligro tenantId={tenantId} tenant={tenantQ.data!} onChanged={invalidarTenant} />
+      <CobroYWhatsapp
+        settings={settingsQ.data!}
+        busy={guardarReglas.isPending}
+        onSubmit={(i) => guardarReglas.mutate(i)}
+      />
     </main>
   );
 }
@@ -119,7 +123,9 @@ function ReglasDeReserva({
       maxActiveBookingsPerCustomer: num("maxActiveBookingsPerCustomer"),
       holdMinutes: num("holdMinutes"),
       slotGranularityMinutes: num("slotGranularityMinutes") as TenantSettings["slotGranularityMinutes"],
-      autoConfirm: f.get("autoConfirm") === "on",
+      // La casilla dice "requiere mi confirmación": es lo contrario de confirmar sola.
+      autoConfirm: f.get("requiereConfirmacion") !== "on",
+      requireCustomerPhone: f.get("requireCustomerPhone") === "on",
     });
   }
 
@@ -195,9 +201,17 @@ function ReglasDeReserva({
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="autoConfirm" defaultChecked={settings.autoConfirm} />
-          Confirmar reservas automáticamente, sin revisión manual
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="requiereConfirmacion" defaultChecked={!settings.autoConfirm} className="mt-1" />
+          <span>
+            <strong>Las reservas requieren mi confirmación.</strong> Si no, se confirman solas (salvo los servicios que piden pago).
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="requireCustomerPhone" defaultChecked={settings.requireCustomerPhone} className="mt-1" />
+          <span>
+            <strong>El WhatsApp del cliente es obligatorio.</strong> Sin él no se puede reservar.
+          </span>
         </label>
         <Button type="submit" tone="confirmed" className="self-start" disabled={busy}>
           {busy ? "Guardando…" : "Guardar reglas"}
@@ -207,103 +221,52 @@ function ReglasDeReserva({
   );
 }
 
-/* ------------------------------- Zona de peligro ------------------------------ */
+/* ------------------------------ Cobro y WhatsApp ----------------------------- */
 
-function ZonaDePeligro({
-  tenantId,
-  tenant,
-  onChanged,
+function CobroYWhatsapp({
+  settings,
+  busy,
+  onSubmit,
 }: {
-  tenantId: string;
-  tenant: Tenant;
-  onChanged: () => void;
+  settings: TenantSettings;
+  busy: boolean;
+  onSubmit: (input: Partial<TenantSettings>) => void;
 }) {
-  const router = useRouter();
-  const [confirmSlug, setConfirmSlug] = useState("");
-
-  const suspender = useMutation({
-    mutationFn: () => tenants.suspend(tenantId),
-    onSuccess: () => {
-      toast.success("Negocio suspendido");
-      onChanged();
-    },
-    onError: (err) => toast.error(messageFor(err)),
-  });
-
-  const reactivar = useMutation({
-    mutationFn: () => tenants.reactivate(tenantId),
-    onSuccess: () => {
-      toast.success("Negocio reactivado");
-      onChanged();
-    },
-    onError: (err) => toast.error(messageFor(err)),
-  });
-
-  const eliminar = useMutation({
-    mutationFn: () => tenants.remove(tenantId, confirmSlug),
-    onSuccess: () => {
-      toast.success("Negocio eliminado");
-      router.push("/t");
-    },
-    onError: (err) => toast.error(messageFor(err)),
-  });
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    // Un campo vacío se guarda como null: así un dato borrado deja de figurar en los mensajes.
+    const texto = (name: string) => String(f.get(name) ?? "").trim() || null;
+    onSubmit({
+      whatsappPhone: texto("whatsappPhone"),
+      paymentHolder: texto("paymentHolder"),
+      paymentAccount: texto("paymentAccount"),
+      paymentAlias: texto("paymentAlias"),
+    });
+  }
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-xl font-bold uppercase">Zona de peligro</h2>
-      <div className="flex flex-col gap-4 border border-ink bg-accent p-6 shadow-card">
-        {tenant.status === "active" && (
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm">
-              Suspender cierra temporalmente la página pública y el acceso del equipo. Se puede reactivar después.
-            </p>
-            <Button
-              tone="paper"
-              onClick={() => {
-                if (confirm("¿Suspender el negocio?")) suspender.mutate();
-              }}
-              disabled={suspender.isPending}
-            >
-              Suspender
-            </Button>
-          </div>
-        )}
-
-        {tenant.status === "suspended" && (
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm font-bold">El negocio está suspendido.</p>
-            <Button tone="confirmed" onClick={() => reactivar.mutate()} disabled={reactivar.isPending}>
-              Reactivar
-            </Button>
-          </div>
-        )}
-
-        <hr className="border-ink" />
-
-        <div className="flex flex-col gap-2">
-          <p className="text-sm">
-            Eliminar es definitivo: nadie va a poder volver a usar el negocio. Escribí{" "}
-            <strong>{tenant.slug}</strong> para confirmar.
-          </p>
-          <div className="flex gap-3">
-            <input
-              value={confirmSlug}
-              onChange={(e) => setConfirmSlug(e.target.value)}
-              placeholder={tenant.slug}
-              className="border border-ink bg-paper px-3 py-2 font-mono"
-            />
-            <Button
-              tone="paper"
-              onClick={() => {
-                if (confirm("Esto elimina el negocio para siempre. ¿Confirmás?")) eliminar.mutate();
-              }}
-              disabled={eliminar.isPending || confirmSlug !== tenant.slug}
-            >
-              Eliminar negocio
-            </Button>
-          </div>
-        </div>
-      </div>
+      <h2 className="text-xl font-bold uppercase">Cobro y WhatsApp</h2>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 border border-ink bg-card p-6 shadow-card">
+        <p className="text-sm">
+          Para los servicios que piden pago previo, el cliente recibe por WhatsApp el monto, la cuenta y el alias, y
+          te manda el comprobante a este número. Los servicios se marcan en la pestaña Servicios.
+        </p>
+        <Field
+          name="whatsappPhone"
+          label="WhatsApp del negocio (con código de país)"
+          placeholder="+54 11 5555-0100"
+          defaultValue={settings.whatsappPhone ?? ""}
+          maxLength={30}
+        />
+        <Field name="paymentHolder" label="Titular de la cuenta" defaultValue={settings.paymentHolder ?? ""} maxLength={120} />
+        <Field name="paymentAccount" label="Cuenta (CBU o número)" defaultValue={settings.paymentAccount ?? ""} maxLength={120} />
+        <Field name="paymentAlias" label="Alias" defaultValue={settings.paymentAlias ?? ""} maxLength={120} />
+        <Button type="submit" tone="confirmed" className="self-start" disabled={busy}>
+          {busy ? "Guardando…" : "Guardar cobro y WhatsApp"}
+        </Button>
+      </form>
     </section>
   );
 }

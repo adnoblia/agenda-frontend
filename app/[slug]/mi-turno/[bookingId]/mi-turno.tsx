@@ -67,7 +67,7 @@ export function MiTurno() {
   const puedeGestionar = !seCancela && b.status !== "completed" && b.status !== "no_show";
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-8">
       <header className="flex items-center justify-between font-mono text-xs font-bold uppercase text-muted">
         <span>{tenant.name}</span>
         <Link href={`/${slug}`} className="underline decoration-[3px] underline-offset-4">
@@ -88,7 +88,7 @@ export function MiTurno() {
       </div>
 
       {puedeGestionar && !cambiando && (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <Button tone="accent" onClick={() => setCambiando(true)}>
             Cambiar horario
           </Button>
@@ -130,7 +130,7 @@ function Cargando() {
 
 function Problema({ mensaje }: { mensaje: string }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 p-4 md:p-8">
       <div className="border border-ink bg-card p-6 shadow-lift">
         <p className="text-2xl font-bold uppercase">No pudimos cargar tu turno</p>
         <p className="mt-2">{mensaje}</p>
@@ -142,7 +142,7 @@ function Problema({ mensaje }: { mensaje: string }) {
 /** Sin token válido no hay forma de saber de quién es el turno: el back ni distingue el motivo. */
 function SinToken({ slug }: { slug: string }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 p-4 md:p-8">
       <div className="border border-ink bg-accent p-6 shadow-lift">
         <p className="text-2xl font-bold uppercase">No encontramos ese turno</p>
         <p className="mt-2">

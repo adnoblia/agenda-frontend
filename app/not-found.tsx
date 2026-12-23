@@ -3,7 +3,7 @@ import Link from "next/link";
 /** 404 propio: reemplaza la pantalla en inglés de Next para cualquier ruta que no exista. */
 export default function NotFound() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-4 md:p-8">
       <div className="border border-ink bg-accent p-6 shadow-lift">
         <p className="text-[clamp(2.5rem,10vw,5rem)] leading-[0.85] font-bold tracking-[-0.04em] uppercase">
           Página no encontrada

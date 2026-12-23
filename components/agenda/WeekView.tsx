@@ -31,7 +31,7 @@ export function WeekView({
 
   return (
     <div className="flex-1 overflow-auto">
-      <div className="grid min-w-max grid-cols-7">
+      <div className="grid grid-cols-1 md:min-w-max md:grid-cols-7">
         {dias.map((dia) => {
           const diaKey = dia.toISODate()!;
           const citas = bookings
@@ -39,10 +39,10 @@ export function WeekView({
             .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
           return (
-            <div key={diaKey} className="min-w-[160px] border-r border-ink">
+            <div key={diaKey} className="border-b border-ink md:min-w-[160px] md:border-r md:border-b-0">
               <div
                 className={[
-                  "sticky top-0 z-10 border-b border-ink px-2 py-2",
+                  "sticky top-0 z-10 flex items-baseline gap-2 border-b border-ink px-3 py-2 md:block md:px-2",
                   isToday(dia) ? "bg-accent" : "bg-paper",
                 ].join(" ")}
               >
